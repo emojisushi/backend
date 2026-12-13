@@ -267,9 +267,13 @@ class OrderControllerV2 extends Controller
             ? PosterPromotion::ORDER_TYPES_COURIER
             : PosterPromotion::ORDER_TYPES_TAKEAWAY;
         // When both a gift and a discount apply, the client (or the call centre)
-        // picks one; without a choice — e.g. the mobile app — the gift wins.
-        $preferDiscount = ($data['promotion_choice'] ?? null) === 'discount';
-        $appliedPromotions = $this->applyPosterPromotions($poster_account, $spot, $promotionLines, $orderType, $preferDiscount);
+        // picks one; without a choice — e.g. an older app — the gift wins.
+        // "none" takes no promotion at all, so that bonus points can be spent
+        // instead (points and promotions do not combine, see below).
+        $promotionChoice = $data['promotion_choice'] ?? null;
+        $appliedPromotions = $promotionChoice === 'none'
+            ? []
+            : $this->applyPosterPromotions($poster_account, $spot, $promotionLines, $orderType, $promotionChoice === 'discount');
 
         if ($appliedPromotions === null) {
             $appliedPromotions = [];
@@ -394,8 +398,10 @@ class OrderControllerV2 extends Controller
                 }
 
                 // The client always pays at least the area's minimum order for a
-                // courier: with a minimum of 200 an order of 205 takes 5 points.
-                $minPayment = $this->minimumPayment($shippingMethod, $area);
+                // courier (with a minimum of 200 an order of 205 takes 5 points),
+                // and no less than the free delivery threshold when the order got
+                // free delivery.
+                $minPayment = $this->minimumPayment($shippingMethod, $area, (int) $total);
                 $payableLimit = intdiv(max(0, $payable - $minPayment), 100) * 100;
 
                 if ($usedBonus > $payableLimit) {
@@ -1026,16 +1032,26 @@ class OrderControllerV2 extends Controller
     }
 
     /**
-     * The least a client pays (kopecks) after points: the area's minimum order for
-     * a courier, nothing for takeaway.
+     * The least a client pays (kopecks) after points, nothing for takeaway. For a
+     * courier: the area's minimum order, and if the order reached the free delivery
+     * threshold (min_amount), that threshold too — otherwise points pull the paid
+     * sum under it and the register charges delivery after all (customer
+     * complaints, Dec 2026). Free delivery is decided on the full $total, as above.
      */
-    private function minimumPayment(ShippingMethod $shippingMethod, $area): int
+    private function minimumPayment(ShippingMethod $shippingMethod, $area, int $total): int
     {
         if ($shippingMethod->code !== ShippingMethodCode::COURIER || !$area) {
             return 0;
         }
 
-        return max(0, (int) round(((float) $area->min) * 100));
+        $minOrder = (int) round(((float) $area->min) * 100);
+        $freeDeliveryFrom = (int) round(((float) $area->min_amount) * 100);
+
+        if ($freeDeliveryFrom > 0 && $total >= $freeDeliveryFrom) {
+            return max(0, $minOrder, $freeDeliveryFrom);
+        }
+
+        return max(0, $minOrder);
     }
 
     /**
