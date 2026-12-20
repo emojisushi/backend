@@ -382,6 +382,20 @@ class OrderControllerV2 extends Controller
                     ]]], 400);
                 }
 
+                // A courier order spends points only once it reaches free delivery:
+                // below the threshold the client would pay for delivery after all.
+                // Said in the error itself, so older app versions show the reason.
+                $freeDeliveryFrom = $this->freeDeliveryThreshold($shippingMethod, $area);
+
+                if ($freeDeliveryFrom > 0 && $total < $freeDeliveryFrom) {
+                    return response()->json(['message' => 'Error', 'errors' => ['bonusesToUse' => [
+                        trans('layerok.restapi::validation.bonus_free_delivery', [
+                            'min' => intdiv($freeDeliveryFrom, 100),
+                            'missing' => (int) ceil(($freeDeliveryFrom - $total) / 100),
+                        ]),
+                    ]]], 400);
+                }
+
                 $bonusClientId = $bonusService->findClientId($bonusPhone);
 
                 if ($usedBonus > $bonusService->posterBalance($bonusClientId)) {
@@ -1029,6 +1043,19 @@ class OrderControllerV2 extends Controller
                 'percent' => $applied['percent'],
             ]) . ': −' . rtrim(rtrim(number_format($applied['discount'] / 100, 2, '.', ''), '0'), '.') . ' ₴')
             ->join(', ');
+    }
+
+    /**
+     * The order sum (kopecks) a courier order gets free delivery from, 0 for
+     * takeaway or an area without a threshold.
+     */
+    private function freeDeliveryThreshold(ShippingMethod $shippingMethod, $area): int
+    {
+        if ($shippingMethod->code !== ShippingMethodCode::COURIER || !$area) {
+            return 0;
+        }
+
+        return max(0, (int) round(((float) $area->min_amount) * 100));
     }
 
     /**
