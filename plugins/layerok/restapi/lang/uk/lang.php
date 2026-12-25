@@ -33,7 +33,7 @@ return [
         'callcenter_delivery_at' => 'Призначений час',
         'deliver_at' => 'Доставити',
         'ready_at' => 'Видати',
-        'payment_method' => 'Спосіб оплаты',
+        'payment_method' => 'Спосіб оплати',
         'sticks_name' => 'Палички для суші',
         'target' => 'Джерело замовлення',
         'persons_amount' => 'Кількість персон',
