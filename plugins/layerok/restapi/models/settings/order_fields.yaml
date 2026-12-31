@@ -1,0 +1,8 @@
+fields:
+    takeaway_min_sum:
+        label: "Минимальная сумма заказа на самовывоз, ₴"
+        comment: "Считается по стоимости товаров до скидок и бонусов. 0 — без ограничения."
+        type: number
+        span: left
+        min: 0
+        default: 0

@@ -88,6 +88,15 @@ class Plugin extends PluginBase
                 'order' => 500,
                 'keywords' => 'bonus',
             ],
+            'order_settings' => [
+                'label' => 'Настройки заказов',
+                'description' => 'Минимальная сумма заказа на самовывоз.',
+                'category' => 'Заказы',
+                'icon' => 'icon-shopping-cart',
+                'class' => \Layerok\RestApi\Models\OrderSettings::class,
+                'order' => 505,
+                'keywords' => 'order takeaway самовывоз минимальная сумма',
+            ],
             'app_version_settings' => [
                 'label' => 'Allowed Mobile Versions Settings',
                 'description' => 'Manage app versions.',
