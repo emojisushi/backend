@@ -17,6 +17,7 @@ use Layerok\PosterPos\Classes\SpotStockService;
 use Layerok\PosterPos\Models\Spot;
 use Layerok\PosterPos\Models\Settings as PosterSettings;
 use Layerok\PosterPos\Models\User;
+use Layerok\RestApi\Models\OrderSettings;
 use Layerok\Restapi\Services\BonusService;
 use October\Rain\Exception\ValidationException;
 use OFFLINE\Mall\Classes\Utils\Money;
@@ -244,6 +245,11 @@ class OrderControllerV2 extends Controller
             $item = collect($cart['items'])->first(fn($item) => $item['id'] === (string) $product->id);
             return $acc + $product->prices[0]->price * $item['quantity'];
         }, 0);
+
+        if ($takeawayError = $this->takeawayMinimumError($shippingMethod, $spot, (int) $total)) {
+            return $takeawayError;
+        }
+
         $incomingOrder = [
             'spot_id' => $spot->tablet->tablet_id,
             'phone' => $data['phone'],
@@ -1043,6 +1049,35 @@ class OrderControllerV2 extends Controller
                 'percent' => $applied['percent'],
             ]) . ': −' . rtrim(rtrim(number_format($applied['discount'] / 100, 2, '.', ''), '0'), '.') . ' ₴')
             ->join(', ');
+    }
+
+    /**
+     * The refusal for a takeaway order below the minimum set in the backend
+     * (0: no minimum), or null. Measured on the goods before promotions and
+     * points, like the area's minimum for a courier.
+     *
+     * Released app versions show an error only next to its field, so it is sent
+     * under the spot field, or the phone one where the city has a single spot and
+     * the spot field is hidden. The site shows it above the order button.
+     */
+    private function takeawayMinimumError(ShippingMethod $shippingMethod, Spot $spot, int $total): ?JsonResponse
+    {
+        $min = (int) OrderSettings::get('takeaway_min_sum', 0) * 100;
+
+        if ($shippingMethod->code !== ShippingMethodCode::TAKEAWAY || $min <= 0 || $total >= $min) {
+            return null;
+        }
+
+        $spotFieldShown = Spot::where('city_id', $spot->city_id)->where('published', 1)->count() > 1;
+
+        return response()->json(['message' => 'Error', 'errors' => [
+            $spotFieldShown ? 'spotId' : 'phone' => [
+                trans('layerok.restapi::validation.takeaway_min', [
+                    'min' => intdiv($min, 100),
+                    'missing' => (int) ceil(($min - $total) / 100),
+                ]),
+            ],
+        ]], 400);
     }
 
     /**
